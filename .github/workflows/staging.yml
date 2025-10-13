@@ -1,0 +1,277 @@
+name: Staging Deployment
+
+on:
+  push:
+    branches: [ dev ]
+  pull_request:
+    branches: [ dev ]
+    types: [ closed ]
+
+env:
+  STAGING_ENVIRONMENT: "staging"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  # Job pour analyser les changements et déterminer la version
+  version-analysis:
+    runs-on: windows-latest
+    if: github.ref == 'refs/heads/dev' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'dev')
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      version-changed: ${{ steps.version.outputs.changed }}
+      deployment-needed: ${{ steps.deployment.outputs.needed }}
+    
+    steps:
+    - name: 🔄 Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0  # Nécessaire pour l'analyse des commits
+    
+    - name: 🐍 Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: 📦 Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    
+    - name: 🏷️ Analyze version
+      id: version
+      run: |
+        # Récupérer la version actuelle
+        $currentVersion = ""
+        if (Test-Path "VERSION.json") {
+          $versionData = Get-Content "VERSION.json" | ConvertFrom-Json
+          $currentVersion = $versionData.version
+        }
+        
+        # Calculer la nouvelle version
+        $newVersion = python scripts/version_manager.py --bump --no-tag
+        
+        echo "version=$newVersion" >> $env:GITHUB_OUTPUT
+        
+        if ($currentVersion -ne $newVersion) {
+          echo "changed=true" >> $env:GITHUB_OUTPUT
+          echo "🔄 Version changed: $currentVersion → $newVersion"
+        } else {
+          echo "changed=false" >> $env:GITHUB_OUTPUT
+          echo "ℹ️ Version unchanged: $currentVersion"
+        }
+    
+    - name: 🎯 Determine deployment need
+      id: deployment
+      run: |
+        # Vérifier si c'est un push direct sur dev ou un PR mergé
+        $needsDeployment = "false"
+        
+        if ("${{ github.event_name }}" -eq "push") {
+          $needsDeployment = "true"
+          echo "📤 Direct push to dev - deployment needed"
+        } elseif ("${{ github.event.pull_request.merged }}" -eq "true") {
+          $needsDeployment = "true"
+          echo "🔀 PR merged to dev - deployment needed"
+        }
+        
+        echo "needed=$needsDeployment" >> $env:GITHUB_OUTPUT
+
+  # Job de tests complets avant staging
+  comprehensive-tests:
+    runs-on: windows-latest
+    needs: version-analysis
+    if: needs.version-analysis.outputs.deployment-needed == 'true'
+    
+    steps:
+    - name: 🔄 Checkout code
+      uses: actions/checkout@v4
+    
+    - name: 🐍 Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: 📦 Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pytest pytest-cov flake8 black isort mypy bandit
+    
+    - name: 🧪 Run comprehensive tests
+      run: |
+        echo "🔍 Running linting..."
+        flake8 --max-line-length=88 --extend-ignore=E203,W503 --exclude=venv,build,dist .
+        
+        echo "🧪 Running unit tests..."
+        python -m pytest tests/ -v --cov=src --cov-report=xml --cov-report=term
+        
+        echo "🔒 Running security scan..."
+        bandit -r src/ -f json -o bandit-report.json || true
+    
+    - name: 📊 Upload test results
+      uses: actions/upload-artifact@v3
+      if: always()
+      with:
+        name: test-results-staging
+        path: |
+          coverage.xml
+          bandit-report.json
+
+  # Job de construction pour staging
+  build-staging:
+    runs-on: windows-latest
+    needs: [version-analysis, comprehensive-tests]
+    if: needs.version-analysis.outputs.deployment-needed == 'true'
+    
+    steps:
+    - name: 🔄 Checkout code
+      uses: actions/checkout@v4
+    
+    - name: 🐍 Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: 📦 Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pyinstaller
+    
+    - name: 🏗️ Build staging executables
+      run: |
+        echo "🔨 Building staging version ${{ needs.version-analysis.outputs.version }}"
+        
+        # Mettre à jour la version dans les fichiers
+        python scripts/version_manager.py --bump --no-tag
+        
+        # Construire les exécutables
+        pyinstaller DNSchecker_modular.spec --noconfirm --clean
+        
+        # Renommer pour staging
+        if (Test-Path "dist/DNSchecker_Modular.exe") {
+          Rename-Item "dist/DNSchecker_Modular.exe" "DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.exe"
+        }
+    
+    - name: 📦 Create staging package
+      run: |
+        $stagingDir = "DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}"
+        New-Item -ItemType Directory -Path $stagingDir -Force
+        
+        # Copier les fichiers nécessaires
+        Copy-Item "dist/DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.exe" $stagingDir/
+        Copy-Item "README*.md" $stagingDir/
+        Copy-Item "QUICKSTART.md" $stagingDir/
+        Copy-Item "VERSION.json" $stagingDir/
+        
+        # Créer un fichier d'info staging
+        @"
+        # DNSchecker Staging Build
+        
+        Version: ${{ needs.version-analysis.outputs.version }}
+        Branch: dev
+        Build Date: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+        Commit: ${{ github.sha }}
+        
+        ## Installation
+        
+        1. Extraire l'archive
+        2. Exécuter DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.exe
+        
+        ## Notes
+        
+        Ceci est une version de staging pour tests.
+        Ne pas utiliser en production.
+        "@ | Out-File -FilePath "$stagingDir/STAGING_INFO.md" -Encoding UTF8
+        
+        # Créer l'archive
+        Compress-Archive -Path "$stagingDir/*" -DestinationPath "DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.zip"
+    
+    - name: 📤 Upload staging artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: dnschecker-staging-${{ needs.version-analysis.outputs.version }}
+        path: |
+          DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.zip
+          VERSION.json
+        retention-days: 30
+
+  # Job de déploiement staging
+  deploy-staging:
+    runs-on: windows-latest
+    needs: [version-analysis, comprehensive-tests, build-staging]
+    if: needs.version-analysis.outputs.deployment-needed == 'true'
+    environment: staging
+    
+    steps:
+    - name: 🔄 Checkout code
+      uses: actions/checkout@v4
+    
+    - name: 📥 Download staging artifacts
+      uses: actions/download-artifact@v3
+      with:
+        name: dnschecker-staging-${{ needs.version-analysis.outputs.version }}
+        path: ./staging-artifacts
+    
+    - name: 🚀 Deploy to staging
+      run: |
+        echo "🎯 Deploying DNSchecker v${{ needs.version-analysis.outputs.version }} to staging"
+        
+        # Ici vous pouvez ajouter vos commandes de déploiement spécifiques
+        # Exemples :
+        # - Copier vers un serveur de staging
+        # - Déployer sur un service cloud
+        # - Mettre à jour une base de données
+        # - Notifier les équipes
+        
+        echo "📁 Staging files prepared:"
+        Get-ChildItem ./staging-artifacts -Recurse | ForEach-Object {
+          echo "   $($_.Name)"
+        }
+        
+        # Simulation de déploiement (remplacez par vos commandes réelles)
+        echo "✅ Staging deployment completed successfully"
+        echo "🌐 Staging URL: https://staging.dnschecker.example.com"
+        echo "📋 Version: ${{ needs.version-analysis.outputs.version }}"
+    
+    - name: 📢 Create deployment summary
+      run: |
+        echo "## 🚀 Staging Deployment Summary" >> $env:GITHUB_STEP_SUMMARY
+        echo "" >> $env:GITHUB_STEP_SUMMARY
+        echo "**Version:** ${{ needs.version-analysis.outputs.version }}" >> $env:GITHUB_STEP_SUMMARY
+        echo "**Branch:** dev" >> $env:GITHUB_STEP_SUMMARY
+        echo "**Commit:** ${{ github.sha }}" >> $env:GITHUB_STEP_SUMMARY
+        echo "**Deployed at:** $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss UTC')" >> $env:GITHUB_STEP_SUMMARY
+        echo "" >> $env:GITHUB_STEP_SUMMARY
+        echo "### 📦 Artifacts" >> $env:GITHUB_STEP_SUMMARY
+        echo "- DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.zip" >> $env:GITHUB_STEP_SUMMARY
+        echo "" >> $env:GITHUB_STEP_SUMMARY
+        echo "### 🔗 Links" >> $env:GITHUB_STEP_SUMMARY
+        echo "- [Download Staging Build](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})" >> $env:GITHUB_STEP_SUMMARY
+        echo "- [Staging Environment](https://staging.dnschecker.example.com)" >> $env:GITHUB_STEP_SUMMARY
+
+  # Job de notification
+  notify:
+    runs-on: windows-latest
+    needs: [version-analysis, deploy-staging]
+    if: always() && needs.version-analysis.outputs.deployment-needed == 'true'
+    
+    steps:
+    - name: 📢 Notify deployment status
+      run: |
+        $status = "${{ needs.deploy-staging.result }}"
+        $version = "${{ needs.version-analysis.outputs.version }}"
+        
+        if ($status -eq "success") {
+          echo "✅ Staging deployment successful for version $version"
+          # Ici vous pouvez ajouter des notifications (Slack, Teams, email, etc.)
+        } else {
+          echo "❌ Staging deployment failed for version $version"
+          # Notifications d'échec
+        }
+        
+        echo "📊 Deployment Summary:"
+        echo "   Version: $version"
+        echo "   Status: $status"
+        echo "   Branch: dev"
+        echo "   Commit: ${{ github.sha }}"

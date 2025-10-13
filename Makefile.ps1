@@ -62,6 +62,14 @@ $commands = @{
         Description = "Prépare une release complète"
         Script = { Invoke-Release }
     }
+    "version" = @{
+        Description = "Gestion des versions (info, bump)"
+        Script = { & "scripts\version.ps1" @Args }
+    }
+    "bump" = @{
+        Description = "Bump automatique de version"
+        Script = { & "scripts\version.ps1" -Bump @Args }
+    }
 }
 
 function Show-Help {

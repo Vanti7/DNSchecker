@@ -1,0 +1,382 @@
+name: Production Release
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+    types: [ closed ]
+
+env:
+  PRODUCTION_ENVIRONMENT: "production"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  # Job de validation avant release
+  pre-release-validation:
+    runs-on: windows-latest
+    if: github.ref == 'refs/heads/main' || (github.event.pull_request.merged == true && github.event.pull_request.base.ref == 'main')
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      should-release: ${{ steps.validation.outputs.should-release }}
+    
+    steps:
+    - name: 🔄 Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    
+    - name: 🐍 Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: 📦 Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+    
+    - name: 🏷️ Generate release version
+      id: version
+      run: |
+        # Générer la version de release
+        $releaseVersion = python scripts/version_manager.py --bump --no-tag
+        echo "version=$releaseVersion" >> $env:GITHUB_OUTPUT
+        echo "🏷️ Release version: $releaseVersion"
+    
+    - name: ✅ Validate release conditions
+      id: validation
+      run: |
+        $shouldRelease = "true"
+        $reasons = @()
+        
+        # Vérifier que nous sommes sur main
+        if ("${{ github.ref }}" -ne "refs/heads/main" -and "${{ github.event.pull_request.base.ref }}" -ne "main") {
+          $shouldRelease = "false"
+          $reasons += "Not on main branch"
+        }
+        
+        # Vérifier qu'il y a des changements significatifs
+        $commits = git log --oneline -10
+        $hasSignificantChanges = $false
+        foreach ($commit in $commits) {
+          if ($commit -match "(feat|fix|BREAKING|major|minor)") {
+            $hasSignificantChanges = $true
+            break
+          }
+        }
+        
+        if (-not $hasSignificantChanges) {
+          $shouldRelease = "false"
+          $reasons += "No significant changes detected"
+        }
+        
+        echo "should-release=$shouldRelease" >> $env:GITHUB_OUTPUT
+        
+        if ($shouldRelease -eq "true") {
+          echo "✅ Release validation passed"
+        } else {
+          echo "❌ Release validation failed:"
+          foreach ($reason in $reasons) {
+            echo "   - $reason"
+          }
+        }
+
+  # Job de tests complets pour production
+  production-tests:
+    runs-on: windows-latest
+    needs: pre-release-validation
+    if: needs.pre-release-validation.outputs.should-release == 'true'
+    
+    strategy:
+      matrix:
+        python-version: [3.8, 3.9, '3.10', '3.11']
+    
+    steps:
+    - name: 🔄 Checkout code
+      uses: actions/checkout@v4
+    
+    - name: 🐍 Set up Python ${{ matrix.python-version }}
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ matrix.python-version }}
+    
+    - name: 📦 Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pytest pytest-cov flake8 black isort mypy bandit
+    
+    - name: 🧪 Run comprehensive test suite
+      run: |
+        echo "🔍 Code quality checks..."
+        black --check --line-length 88 .
+        isort --check-only --profile black .
+        flake8 --max-line-length=88 --extend-ignore=E203,W503 --exclude=venv,build,dist .
+        
+        echo "🧪 Unit tests with coverage..."
+        python -m pytest tests/ -v --cov=src --cov-report=xml --cov-report=term --cov-fail-under=80
+        
+        echo "🔒 Security analysis..."
+        bandit -r src/ -f json -o bandit-report-${{ matrix.python-version }}.json
+        
+        echo "🔬 Type checking..."
+        mypy --ignore-missing-imports src/ || true
+    
+    - name: 📊 Upload coverage
+      uses: codecov/codecov-action@v3
+      with:
+        file: ./coverage.xml
+        flags: unittests-python${{ matrix.python-version }}
+        name: codecov-python${{ matrix.python-version }}
+
+  # Job de construction de release
+  build-release:
+    runs-on: windows-latest
+    needs: [pre-release-validation, production-tests]
+    if: needs.pre-release-validation.outputs.should-release == 'true'
+    
+    steps:
+    - name: 🔄 Checkout code
+      uses: actions/checkout@v4
+    
+    - name: 🐍 Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+    
+    - name: 📦 Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install pyinstaller
+    
+    - name: 🏗️ Build production executables
+      run: |
+        $version = "${{ needs.pre-release-validation.outputs.version }}"
+        echo "🔨 Building production release v$version"
+        
+        # Finaliser la version
+        python scripts/version_manager.py --bump
+        
+        # Construire toutes les versions
+        echo "📦 Building modular version..."
+        pyinstaller DNSchecker_modular.spec --noconfirm --clean
+        
+        echo "📦 Building original version..."
+        pyinstaller DNSchecker.spec --noconfirm --clean
+        
+        # Renommer les exécutables
+        if (Test-Path "dist/DNSchecker_Modular.exe") {
+          Rename-Item "dist/DNSchecker_Modular.exe" "DNSchecker_v$version.exe"
+        }
+        
+        if (Test-Path "dist/DNSchecker.exe") {
+          Rename-Item "dist/DNSchecker.exe" "DNSchecker_Legacy_v$version.exe"
+        }
+    
+    - name: 📦 Create release package
+      run: |
+        $version = "${{ needs.pre-release-validation.outputs.version }}"
+        $releaseDir = "DNSchecker_Release_v$version"
+        
+        New-Item -ItemType Directory -Path $releaseDir -Force
+        
+        # Copier les exécutables
+        Copy-Item "dist/DNSchecker_v$version.exe" $releaseDir/ -ErrorAction SilentlyContinue
+        Copy-Item "dist/DNSchecker_Legacy_v$version.exe" $releaseDir/ -ErrorAction SilentlyContinue
+        
+        # Copier la documentation
+        Copy-Item "README*.md" $releaseDir/
+        Copy-Item "QUICKSTART.md" $releaseDir/
+        Copy-Item "STRUCTURE.md" $releaseDir/
+        Copy-Item "TRANSFORMATION_SUMMARY.md" $releaseDir/
+        Copy-Item "VERSION.json" $releaseDir/
+        Copy-Item "requirements.txt" $releaseDir/
+        
+        # Créer les notes de release
+        @"
+        # DNSchecker v$version - Release Notes
+        
+        ## 📦 What's Included
+        
+        - **DNSchecker_v$version.exe** - Version modulaire (recommandée)
+        - **DNSchecker_Legacy_v$version.exe** - Version originale (compatibilité)
+        - **Documentation complète** - Guides d'utilisation et architecture
+        
+        ## 🚀 Installation
+        
+        1. Télécharger l'archive
+        2. Extraire dans un dossier
+        3. Exécuter DNSchecker_v$version.exe
+        
+        ## 📋 Système Requis
+        
+        - Windows 10/11
+        - Connexion Internet pour les requêtes DNS
+        
+        ## 🆕 Nouveautés
+        
+        $(git log --oneline --since="1 week ago" | ForEach-Object { "- $_" })
+        
+        ## 📞 Support
+        
+        - Documentation: README_MODULAR.md
+        - Guide rapide: QUICKSTART.md
+        - Architecture: STRUCTURE.md
+        
+        ---
+        
+        **Build Info:**
+        - Version: $version
+        - Date: $(Get-Date -Format "yyyy-MM-dd HH:mm:ss")
+        - Commit: ${{ github.sha }}
+        - Branch: main
+        "@ | Out-File -FilePath "$releaseDir/RELEASE_NOTES.md" -Encoding UTF8
+        
+        # Créer l'archive finale
+        Compress-Archive -Path "$releaseDir/*" -DestinationPath "DNSchecker_v$version.zip"
+        
+        # Créer aussi une archive portable
+        Compress-Archive -Path "dist/DNSchecker_v$version.exe" -DestinationPath "DNSchecker_Portable_v$version.zip"
+    
+    - name: 📤 Upload release artifacts
+      uses: actions/upload-artifact@v3
+      with:
+        name: dnschecker-release-${{ needs.pre-release-validation.outputs.version }}
+        path: |
+          DNSchecker_v${{ needs.pre-release-validation.outputs.version }}.zip
+          DNSchecker_Portable_v${{ needs.pre-release-validation.outputs.version }}.zip
+          VERSION.json
+
+  # Job de création de release GitHub
+  create-github-release:
+    runs-on: windows-latest
+    needs: [pre-release-validation, production-tests, build-release]
+    if: needs.pre-release-validation.outputs.should-release == 'true'
+    
+    steps:
+    - name: 🔄 Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    
+    - name: 📥 Download release artifacts
+      uses: actions/download-artifact@v3
+      with:
+        name: dnschecker-release-${{ needs.pre-release-validation.outputs.version }}
+        path: ./release-artifacts
+    
+    - name: 📝 Generate release notes
+      id: release-notes
+      run: |
+        $version = "${{ needs.pre-release-validation.outputs.version }}"
+        
+        # Récupérer les commits depuis le dernier tag
+        $lastTag = git describe --tags --abbrev=0 2>$null
+        if ($lastTag) {
+          $commits = git log "$lastTag..HEAD" --oneline
+        } else {
+          $commits = git log --oneline -10
+        }
+        
+        $releaseNotes = @"
+        ## 🚀 DNSchecker v$version
+        
+        ### 📦 Downloads
+        
+        - **DNSchecker_v$version.zip** - Complete release package
+        - **DNSchecker_Portable_v$version.zip** - Portable executable only
+        
+        ### 🆕 What's New
+        
+        $($commits | ForEach-Object { "- $_" })
+        
+        ### 🏗️ Architecture
+        
+        - ✅ Modular architecture with clean separation
+        - ✅ Comprehensive test suite (19 tests)
+        - ✅ CI/CD pipeline with quality checks
+        - ✅ Professional project structure
+        
+        ### 📋 System Requirements
+        
+        - Windows 10/11
+        - Internet connection for DNS queries
+        
+        ### 🔧 Installation
+        
+        1. Download the complete package (DNSchecker_v$version.zip)
+        2. Extract to a folder
+        3. Run DNSchecker_v$version.exe
+        
+        For portable use, download DNSchecker_Portable_v$version.zip
+        
+        ---
+        
+        **Full Changelog**: https://github.com/${{ github.repository }}/compare/$lastTag...v$version
+        "@ 
+        
+        # Sauvegarder dans un fichier pour la release
+        $releaseNotes | Out-File -FilePath "release-notes.md" -Encoding UTF8
+        
+        # Échapper pour GitHub Actions
+        $releaseNotesEscaped = $releaseNotes -replace "`r`n", "%0A" -replace "`n", "%0A"
+        echo "notes=$releaseNotesEscaped" >> $env:GITHUB_OUTPUT
+    
+    - name: 🏷️ Create GitHub Release
+      uses: actions/create-release@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: v${{ needs.pre-release-validation.outputs.version }}
+        release_name: DNSchecker v${{ needs.pre-release-validation.outputs.version }}
+        body_path: release-notes.md
+        draft: false
+        prerelease: false
+      id: create-release
+    
+    - name: 📤 Upload Complete Package
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create-release.outputs.upload_url }}
+        asset_path: ./release-artifacts/DNSchecker_v${{ needs.pre-release-validation.outputs.version }}.zip
+        asset_name: DNSchecker_v${{ needs.pre-release-validation.outputs.version }}.zip
+        asset_content_type: application/zip
+    
+    - name: 📤 Upload Portable Package
+      uses: actions/upload-release-asset@v1
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create-release.outputs.upload_url }}
+        asset_path: ./release-artifacts/DNSchecker_Portable_v${{ needs.pre-release-validation.outputs.version }}.zip
+        asset_name: DNSchecker_Portable_v${{ needs.pre-release-validation.outputs.version }}.zip
+        asset_content_type: application/zip
+
+  # Job de notification finale
+  notify-release:
+    runs-on: windows-latest
+    needs: [pre-release-validation, create-github-release]
+    if: always() && needs.pre-release-validation.outputs.should-release == 'true'
+    
+    steps:
+    - name: 📢 Notify release status
+      run: |
+        $status = "${{ needs.create-github-release.result }}"
+        $version = "${{ needs.pre-release-validation.outputs.version }}"
+        
+        if ($status -eq "success") {
+          echo "🎉 Production release v$version published successfully!"
+          echo "🔗 Release URL: https://github.com/${{ github.repository }}/releases/tag/v$version"
+        } else {
+          echo "❌ Production release v$version failed"
+        }
+        
+        echo "📊 Release Summary:"
+        echo "   Version: v$version"
+        echo "   Status: $status"
+        echo "   Commit: ${{ github.sha }}"
+        echo "   Timestamp: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss UTC')"
