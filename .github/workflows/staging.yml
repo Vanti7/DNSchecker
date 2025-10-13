@@ -48,7 +48,8 @@ jobs:
         }
         
         # Calculer la nouvelle version
-        $newVersion = python scripts/version_manager.py --bump --no-tag
+        $versionOutput = python scripts/version_manager.py --bump --no-tag
+        $newVersion = $versionOutput.Trim()
         
         echo "version=$newVersion" >> $env:GITHUB_OUTPUT
         

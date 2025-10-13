@@ -40,7 +40,8 @@ jobs:
       id: version
       run: |
         # Générer la version de release
-        $releaseVersion = python scripts/version_manager.py --bump --no-tag
+        $versionOutput = python scripts/version_manager.py --bump --no-tag
+        $releaseVersion = $versionOutput.Trim()
         echo "version=$releaseVersion" >> $env:GITHUB_OUTPUT
         echo "🏷️ Release version: $releaseVersion"
     

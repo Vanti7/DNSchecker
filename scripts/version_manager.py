@@ -307,7 +307,7 @@ def main():
 
     elif args.bump:
         new_version = vm.bump_version(create_tag=not args.no_tag)
-        print(f"Nouvelle version: {new_version}")
+        print(new_version)
 
     else:
         parser.print_help()
