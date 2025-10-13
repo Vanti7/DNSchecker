@@ -109,7 +109,7 @@ jobs:
         bandit -r src/ -f json -o bandit-report.json || true
     
     - name: 📊 Upload test results
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       if: always()
       with:
         name: test-results-staging
@@ -188,7 +188,7 @@ jobs:
         Compress-Archive -Path "$stagingDir/*" -DestinationPath "DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.zip"
     
     - name: 📤 Upload staging artifacts
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: dnschecker-staging-${{ needs.version-analysis.outputs.version }}
         path: |
@@ -208,7 +208,7 @@ jobs:
       uses: actions/checkout@v4
     
     - name: 📥 Download staging artifacts
-      uses: actions/download-artifact@v3
+      uses: actions/download-artifact@v4
       with:
         name: dnschecker-staging-${{ needs.version-analysis.outputs.version }}
         path: ./staging-artifacts

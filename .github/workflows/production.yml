@@ -241,7 +241,7 @@ jobs:
         Compress-Archive -Path "dist/DNSchecker_v$version.exe" -DestinationPath "DNSchecker_Portable_v$version.zip"
     
     - name: 📤 Upload release artifacts
-      uses: actions/upload-artifact@v3
+      uses: actions/upload-artifact@v4
       with:
         name: dnschecker-release-${{ needs.pre-release-validation.outputs.version }}
         path: |
@@ -262,7 +262,7 @@ jobs:
         fetch-depth: 0
     
     - name: 📥 Download release artifacts
-      uses: actions/download-artifact@v3
+      uses: actions/download-artifact@v4
       with:
         name: dnschecker-release-${{ needs.pre-release-validation.outputs.version }}
         path: ./release-artifacts
@@ -325,36 +325,18 @@ jobs:
         echo "notes=$releaseNotesEscaped" >> $env:GITHUB_OUTPUT
     
     - name: 🏷️ Create GitHub Release
-      uses: actions/create-release@v1
+      uses: softprops/action-gh-release@v2
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
         tag_name: v${{ needs.pre-release-validation.outputs.version }}
-        release_name: DNSchecker v${{ needs.pre-release-validation.outputs.version }}
+        name: DNSchecker v${{ needs.pre-release-validation.outputs.version }}
         body_path: release-notes.md
         draft: false
         prerelease: false
-      id: create-release
-    
-    - name: 📤 Upload Complete Package
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create-release.outputs.upload_url }}
-        asset_path: ./release-artifacts/DNSchecker_v${{ needs.pre-release-validation.outputs.version }}.zip
-        asset_name: DNSchecker_v${{ needs.pre-release-validation.outputs.version }}.zip
-        asset_content_type: application/zip
-    
-    - name: 📤 Upload Portable Package
-      uses: actions/upload-release-asset@v1
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create-release.outputs.upload_url }}
-        asset_path: ./release-artifacts/DNSchecker_Portable_v${{ needs.pre-release-validation.outputs.version }}.zip
-        asset_name: DNSchecker_Portable_v${{ needs.pre-release-validation.outputs.version }}.zip
-        asset_content_type: application/zip
+        files: |
+          ./release-artifacts/DNSchecker_v${{ needs.pre-release-validation.outputs.version }}.zip
+          ./release-artifacts/DNSchecker_Portable_v${{ needs.pre-release-validation.outputs.version }}.zip
 
   # Job de notification finale
   notify-release:
