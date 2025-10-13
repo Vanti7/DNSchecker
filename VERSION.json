@@ -1,11 +1,11 @@
 {
   "major": 1,
   "minor": 0,
-  "patch": 2,
-  "version": "1.0.2",
-  "full_version": "1.0.2+c6dacae",
+  "patch": 3,
+  "version": "1.0.3",
+  "full_version": "1.0.3+1089639",
   "branch": "main",
-  "build_number": "c6dacae",
-  "build_date": "2025-10-13T20:08:30.384149",
+  "build_number": "1089639",
+  "build_date": "2025-10-13T20:13:50.542776",
   "commits_analyzed": 1
 }
