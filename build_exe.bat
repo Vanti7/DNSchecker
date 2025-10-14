@@ -17,7 +17,7 @@ echo.
 
 REM Construire l'executable
 echo Construction de l'executable en cours...
-pyinstaller --clean DNSchecker.spec
+pyinstaller --clean DNSchecker_new.spec
 
 REM Verifier si la construction a reussi
 if exist "dist\DNSchecker.exe" (

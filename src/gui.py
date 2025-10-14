@@ -3,7 +3,12 @@ Module de l'interface graphique
 """
 
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, scrolledtext
+try:
+    from tkinter import ttk, filedialog, messagebox, scrolledtext
+except ImportError:
+    # Fallback pour certaines installations
+    import tkinter.ttk as ttk
+    from tkinter import filedialog, messagebox, scrolledtext
 import queue
 from typing import Dict, Any, Optional
 

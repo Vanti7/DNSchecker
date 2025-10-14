@@ -97,12 +97,12 @@ Write-Host ""
 Write-Host "🔨 Construction de la version modulaire..." -ForegroundColor Cyan
 
 $modularBuildStart = Get-Date
-$modularOutput = pyinstaller DNSchecker_modular.spec --noconfirm 2>&1
+$modularOutput = pyinstaller DNSchecker_new.spec --noconfirm 2>&1
 $modularExitCode = $LASTEXITCODE
 $modularBuildTime = (Get-Date) - $modularBuildStart
 
-if ($modularExitCode -eq 0 -and (Test-Path "dist\DNSchecker_Modular.exe")) {
-    $modularSize = (Get-Item "dist\DNSchecker_Modular.exe").Length
+if ($modularExitCode -eq 0 -and (Test-Path "dist\DNSchecker.exe")) {
+    $modularSize = (Get-Item "dist\DNSchecker.exe").Length
     Write-Host "✅ Version modulaire construite avec succès" -ForegroundColor Green
     Write-Host "   Taille: $([math]::Round($modularSize / 1MB, 2)) MB" -ForegroundColor Gray
     Write-Host "   Temps: $($modularBuildTime.TotalSeconds.ToString('F1'))s" -ForegroundColor Gray
@@ -115,10 +115,10 @@ if ($modularExitCode -eq 0 -and (Test-Path "dist\DNSchecker_Modular.exe")) {
 
 $buildResults += @{
     Version = "Modulaire"
-    Success = ($modularExitCode -eq 0 -and (Test-Path "dist\DNSchecker_Modular.exe"))
+    Success = ($modularExitCode -eq 0 -and (Test-Path "dist\DNSchecker.exe"))
     ExitCode = $modularExitCode
     BuildTime = $modularBuildTime
-    Size = if (Test-Path "dist\DNSchecker_Modular.exe") { (Get-Item "dist\DNSchecker_Modular.exe").Length } else { 0 }
+    Size = if (Test-Path "dist\DNSchecker.exe") { (Get-Item "dist\DNSchecker.exe").Length } else { 0 }
     Output = $modularOutput
 }
 
@@ -135,7 +135,7 @@ New-Item -ItemType Directory -Path $portableDir | Out-Null
 # Copier les exécutables
 $successfulBuilds = $buildResults | Where-Object { $_.Success }
 foreach ($build in $successfulBuilds) {
-    $exeName = if ($build.Version -eq "Originale") { "DNSchecker.exe" } else { "DNSchecker_Modular.exe" }
+    $exeName = "DNSchecker.exe"
     if (Test-Path "dist\$exeName") {
         Copy-Item -Path "dist\$exeName" -Destination "$portableDir\$exeName"
         Write-Host "   Copié: $exeName" -ForegroundColor Gray

@@ -6,6 +6,8 @@
 DNSchecker/
 ├── 📄 main.py                    # Point d'entrée principal
 ├── 📄 requirements.txt           # Dépendances Python
+├── 📄 build_exe.bat             # Script de construction
+├── 📄 DNSchecker_new.spec       # Configuration PyInstaller
 ├── 📄 Makefile.ps1              # Interface de commandes
 ├── 📄 QUICKSTART.md             # Guide de démarrage rapide
 ├── 📄 STRUCTURE.md              # Ce fichier
