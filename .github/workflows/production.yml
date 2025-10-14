@@ -162,7 +162,7 @@ jobs:
         
         # Construire toutes les versions
         echo "📦 Building modular version..."
-        pyinstaller DNSchecker_modular.spec --noconfirm --clean
+        pyinstaller DNSchecker_new.spec --noconfirm --clean
         
         echo "📦 Building original version..."
         pyinstaller DNSchecker.spec --noconfirm --clean

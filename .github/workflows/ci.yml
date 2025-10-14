@@ -92,7 +92,7 @@ jobs:
     - name: Build executables
       run: |
         pyinstaller DNSchecker.spec --noconfirm
-        pyinstaller DNSchecker_modular.spec --noconfirm
+        pyinstaller DNSchecker_new.spec --noconfirm
     
     - name: Upload artifacts
       uses: actions/upload-artifact@v4

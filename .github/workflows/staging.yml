@@ -147,11 +147,11 @@ jobs:
         python scripts/version_manager.py --bump --no-tag
         
         # Construire les exécutables
-        pyinstaller DNSchecker_modular.spec --noconfirm --clean
+        pyinstaller DNSchecker_new.spec --noconfirm --clean
         
         # Renommer pour staging
-        if (Test-Path "dist/DNSchecker_Modular.exe") {
-          Rename-Item "dist/DNSchecker_Modular.exe" "DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.exe"
+        if (Test-Path "dist/DNSchecker.exe") {
+          Rename-Item "dist/DNSchecker.exe" "DNSchecker_Staging_${{ needs.version-analysis.outputs.version }}.exe"
         }
     
     - name: 📦 Create staging package

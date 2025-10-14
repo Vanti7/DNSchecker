@@ -61,7 +61,10 @@ python main.py
 
 ### 4. **Construction**
 ```powershell
-# Construire les exécutables
+# Construire l'exécutable (version modulaire)
+.\build_exe.bat
+
+# Ou utiliser le Makefile
 .\Makefile.ps1 build
 
 # Pipeline complet
