@@ -2,9 +2,9 @@
 Tests pour le module dns_checker
 """
 
-import unittest
-import sys
 import os
+import sys
+import unittest
 from unittest.mock import Mock, patch
 
 # Ajouter le répertoire src au path pour les imports

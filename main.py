@@ -2,8 +2,8 @@
 Point d'entrée principal pour DNSchecker
 """
 
-import sys
 import os
+import sys
 import tkinter as tk
 
 # Ajouter le répertoire src au path pour les imports

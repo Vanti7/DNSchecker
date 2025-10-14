@@ -5,20 +5,21 @@ Module de l'interface graphique
 import tkinter as tk
 
 try:
-    from tkinter import ttk, filedialog, messagebox, scrolledtext
+    from tkinter import filedialog, messagebox, scrolledtext, ttk
 except ImportError:
     # Fallback pour certaines installations
     import tkinter.ttk as ttk
     from tkinter import filedialog, messagebox, scrolledtext
+
 import queue
-from typing import Dict, Any, Optional
+from typing import Any, Dict, Optional
 
 try:
-    from .config import UI_CONFIG, MESSAGES, TEXT_TAGS
+    from .config import MESSAGES, TEXT_TAGS, UI_CONFIG
     from .csv_handler import CSVHandler
     from .dns_checker import DNSChecker
 except ImportError:
-    from config import UI_CONFIG, MESSAGES, TEXT_TAGS
+    from config import MESSAGES, TEXT_TAGS, UI_CONFIG
     from csv_handler import CSVHandler
     from dns_checker import DNSChecker
 

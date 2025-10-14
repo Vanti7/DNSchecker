@@ -2,15 +2,16 @@
 Module de vérification DNS
 """
 
-import dns.resolver
-from typing import List, Tuple, Dict, Any
-import threading
 import queue
+import threading
+from typing import Any, Dict, List, Tuple
+
+import dns.resolver
 
 try:
-    from .config import DNS_SERVERS, DNS_CONFIG
+    from .config import DNS_CONFIG, DNS_SERVERS
 except ImportError:
-    from config import DNS_SERVERS, DNS_CONFIG
+    from config import DNS_CONFIG, DNS_SERVERS
 
 
 class DNSChecker:

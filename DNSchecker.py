@@ -1,11 +1,12 @@
-import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, scrolledtext
 import csv
-import dns.resolver
-import threading
-from datetime import datetime
-from typing import List, Dict
 import queue
+import threading
+import tkinter as tk
+from datetime import datetime
+from tkinter import filedialog, messagebox, scrolledtext, ttk
+from typing import Dict, List
+
+import dns.resolver
 
 
 class DNSPropagationGUI:
