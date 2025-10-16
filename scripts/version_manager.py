@@ -3,12 +3,12 @@
 Gestionnaire de versions sémantiques automatique pour DNSchecker
 """
 
-import re
-import subprocess
 import json
 import os
+import re
+import subprocess
 from datetime import datetime
-from typing import Tuple, List, Optional
+from typing import List, Optional, Tuple
 
 
 class SemanticVersionManager:

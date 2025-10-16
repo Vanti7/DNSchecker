@@ -2,10 +2,10 @@
 Tests pour le module csv_handler
 """
 
-import unittest
-import tempfile
 import os
 import sys
+import tempfile
+import unittest
 
 # Ajouter le répertoire src au path pour les imports
 sys.path.insert(

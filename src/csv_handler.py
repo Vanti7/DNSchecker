@@ -3,7 +3,7 @@ Module de gestion des fichiers CSV
 """
 
 import csv
-from typing import List, Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 try:
     from .config import COLUMN_DETECTION

@@ -2,16 +2,16 @@
 Tests pour le module config
 """
 
-import unittest
-import sys
 import os
+import sys
+import unittest
 
 # Ajouter le répertoire src au path pour les imports
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src")
 )
 
-from config import DNS_SERVERS, UI_CONFIG, DNS_CONFIG, MESSAGES, COLUMN_DETECTION
+from config import COLUMN_DETECTION, DNS_CONFIG, DNS_SERVERS, MESSAGES, UI_CONFIG
 
 
 class TestConfig(unittest.TestCase):

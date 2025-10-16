@@ -1,0 +1,11 @@
+domain,type,value
+google.com,TXT,
+google.com,A,
+google.com,MX,
+microsoft.com,TXT,
+microsoft.com,A,
+github.com,TXT,
+github.com,A,
+cloudflare.com,TXT,
+cloudflare.com,A,
+
