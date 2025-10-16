@@ -2,9 +2,7 @@ import csv
 import queue
 import threading
 import tkinter as tk
-from datetime import datetime
 from tkinter import filedialog, messagebox, scrolledtext, ttk
-from typing import Dict, List
 
 import dns.resolver
 
@@ -290,7 +288,9 @@ class DNSPropagationGUI:
 
         self.preview_frame.grid()
         self.check_button.config(state="normal")
-        self.log(f"👁️ Prévisualisation: {count} enregistrements valides trouvés", "info")
+        self.log(
+            f"👁️ Prévisualisation: {count} enregistrements valides trouvés", "info"
+        )
 
     def start_check(self):
         """Démarre la vérification DNS"""
